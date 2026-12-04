@@ -6,6 +6,9 @@ import { benchBusca } from '../../core/benchmark.js';
 import { MAPAS } from '../../dados/mapas.js';
 import { esc, opcoes, ms, tabela } from '../dom.js';
 import { svgMapa } from '../svg.js';
+import { barrasH, SERIE } from '../graficos.js';
+import { abrirExecucao, renderExecucao } from '../execucao.js';
+import { rastrearBusca } from '../../core/rastreio/buscaPassos.js';
 
 const campo = (ctx, nome, padrao) => (ctx.ui.form[nome] !== undefined ? ctx.ui.form[nome] : padrao);
 
@@ -50,8 +53,10 @@ export function render(ctx) {
       <div class="botoes">
         <button class="btn" data-acao="rsResolver">▶ Resolver</button>
         <button class="btn sec" data-acao="rsComparar">⚖ Comparar BFS × DFS neste cenário</button>
+        <button class="btn sec" data-acao="rsVerCodigo" title="Mostra a busca rodando linha a linha: fila/pilha, AVL de visitados e o mapa">👁 Ver o código executando</button>
       </div>
     </section>
+    ${ctx.ui.exec && ctx.ui.exec.origem === 'resolver' ? renderExecucao(ctx) : ''}
     ${r && r.erro ? `<div class="feedback erro">${esc(r.erro)}</div>` : ''}
     ${r && r.resultado ? resultado(r) : '<p class="vazio">Escolha o problema e a estratégia e clique em Resolver.</p>'}
     ${r && r.comparacao ? comparacao(r.comparacao) : ''}
@@ -125,9 +130,23 @@ function comparacao(c) {
         ],
         c.linhas,
       )}
+      <div class="graf-grade-3">
+        ${['expandidos', 'maxFronteira', 'caminho']
+          .map((k) =>
+            barrasH({
+              titulo: { expandidos: 'Estados expandidos', maxFronteira: 'Máx. fronteira (memória)', caminho: 'Movimentos da solução' }[k],
+              itens: c.linhas.map((x) => ({ rotulo: x.estrategia.split(' (')[0], valor: x[k], serie: serieDe(x.estrategia) })),
+              largura: 340,
+            }),
+          )
+          .join('')}
+      </div>
+      <p class="nota">Menos é melhor nos três. A BFS garante o menor número de movimentos; a DFS costuma guardar menos estados na fronteira.</p>
       <p class="nota">Tempo = mediana de ${c.repeticoes} execuções. ${esc(c.ambiente)}. Tempos variam com a máquina; as contagens de estados não.</p>
     </section>`;
 }
+
+const serieDe = (nome) => SERIE[Object.values(ESTRATEGIAS).find((e) => e.nome === nome)?.id] || 1;
 
 function executar(ctx) {
   const tipo = campo(ctx, 'rsProblema', 'mapa');
@@ -149,6 +168,38 @@ function executar(ctx) {
 }
 
 export const acoes = {
+  rsVerCodigo(el, ctx) {
+    const tipo = campo(ctx, 'rsProblema', 'mapa');
+    const escolhida = campo(ctx, 'rsEst', 'bfs');
+    const estrategia = escolhida === 'bfs' ? 'bfs' : 'dfs';
+    try {
+      let problema;
+      let cenario = null;
+      let nome;
+      if (tipo === 'custodia') {
+        problema = new Triagem().problema();
+        nome = 'Sequência de custódia';
+      } else {
+        cenario = montarCenario(ctx);
+        problema = cenario.problema();
+        nome = cenario.nome;
+      }
+      const rastreio = rastrearBusca(problema, { estrategia });
+      abrirExecucao(ctx, {
+        origem: 'resolver',
+        tipo: 'busca',
+        estrategia,
+        cenario,
+        rotuloAcao: tipo === 'custodia' ? (a) => ACOES[a].rotulo : null,
+        titulo: `${ESTRATEGIAS[estrategia].nome} · ${nome}${escolhida === 'dfs-rec' ? ' (a DFS recursiva visita na mesma ordem; aqui mostrada na versão com pilha explícita)' : ''}`,
+        rastreio,
+      });
+    } catch (e) {
+      ctx.ui.resolver = { erro: e.message };
+    }
+    ctx.rerender();
+    document.getElementById('exec-player')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  },
   rsRerender(el, ctx) {
     ctx.ui.resolver = null;
     ctx.rerender();

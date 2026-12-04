@@ -9,6 +9,9 @@ import { MAPAS, NOMES_PISTAS } from '../../dados/mapas.js';
 import { ABERTURA, OBJETIVOS, REGRAS, DICAS } from '../../dados/textos.js';
 import { esc, opcoes, fb, ms, tabela } from '../dom.js';
 import { svgMapa, svgArvore } from '../svg.js';
+import { barrasH, SERIE, fmt } from '../graficos.js';
+import { abrirExecucao, renderExecucao } from '../execucao.js';
+import { rastrearOrdenacao } from '../../core/rastreio/ordenacaoPassos.js';
 
 // ---------------------------------------------------------------- utilidades
 const campo = (ctx, nome, padrao = '') => (ctx.ui.form[nome] !== undefined ? ctx.ui.form[nome] : padrao);
@@ -66,10 +69,13 @@ function fase1(ctx) {
           <select data-campo="f1alg" data-onchange="f1Mudou">${opcoes(Object.values(ALGORITMOS).map((a) => ({ valor: a.id, rotulo: `${a.nome} — ${a.complexidade}` })), campo(ctx, 'f1alg'), '— escolha o algoritmo —')}</select>
         </label>
         <button class="btn" data-acao="f1Executar">▶ Executar ordenação</button>
+        <button class="btn sec" data-acao="f1VerCodigo" title="Mostra o algoritmo escolhido rodando linha a linha sobre este lote">👁 Ver o código executando</button>
       </div>
       <p class="nota">Semente (seed) do lote: <code>${f.seed}</code> · ${f.n} registros · tentativas: ${f.tentativas.length}</p>
     </section>
     ${fb(ctx.ui.fb[1])}
+    ${ctx.ui.exec && ctx.ui.exec.origem === 'fase1' ? renderExecucao(ctx) : ''}
+    ${u ? comparacaoFase1(ctx, u.criterio, u.algoritmo) : ''}
     ${
       u
         ? `<section class="painel">
@@ -90,6 +96,48 @@ function fase1(ctx) {
       <h3>Registros embaralhados (entrada)</h3>
       ${tabelaRegistros(f.embaralhados)}
     </section>`;
+}
+
+/**
+ * Roda os três algoritmos sobre o MESMO lote e o MESMO critério da última
+ * execução e compara o custo. Comparações e movimentações são determinísticas.
+ */
+function comparacaoFase1(ctx, criterio, atual) {
+  const f = ctx.jogo.fase1;
+  const chave = `${f.seed}|${criterio}`;
+  if (!ctx.ui.f1Comp || ctx.ui.f1Comp.chave !== chave) {
+    ctx.ui.f1Comp = {
+      chave,
+      linhas: Object.values(ALGORITMOS).map((a) => {
+        const r = a.fn(f.embaralhados, CRITERIOS[criterio].cmp);
+        return { id: a.id, nome: a.nome, comparacoes: r.comparacoes, movimentacoes: r.movimentacoes, tempoMs: r.tempoMs };
+      }),
+    };
+  }
+  const L = ctx.ui.f1Comp.linhas;
+  const itens = (campoMed) => L.map((l) => ({ rotulo: l.nome, valor: l[campoMed], serie: SERIE[l.id], destaque: l.id === atual }));
+  const menor = (campoMed) => L.reduce((a, b) => (b[campoMed] < a[campoMed] ? b : a));
+  const bub = L.find((l) => l.id === 'bubble');
+  const mc = menor('comparacoes');
+  return `<section class="painel">
+    <h3>Comparação dos três algoritmos neste lote <small>(${f.n} registros · critério: ${esc(CRITERIOS[criterio].nome)})</small></h3>
+    <p class="nota">Os três algoritmos ordenam exatamente a mesma entrada. ◀ marca o que você executou. O de menor número de comparações aqui é o <b>${esc(mc.nome)}</b>${
+      bub && mc.id !== 'bubble' ? ` — o Bubble Sort fez ${fmt(+(bub.comparacoes / mc.comparacoes).toFixed(1))}× mais comparações` : ''
+    }. Com n = ${f.n}, n² = ${fmt(f.n * f.n)} e n·log₂n ≈ ${fmt(Math.round(f.n * Math.log2(f.n)))}.</p>
+    <div class="duas">
+      ${barrasH({ titulo: 'Comparações', subtitulo: 'chamadas ao comparador', itens: itens('comparacoes') })}
+      ${barrasH({ titulo: 'Movimentações', subtitulo: 'escritas no vetor', itens: itens('movimentacoes') })}
+    </div>
+    <details><summary>Ver em tabela</summary>${tabela(
+      [
+        { titulo: 'Algoritmo', valor: (x) => x.nome + (x.id === atual ? ' ◀ executado' : '') },
+        { titulo: 'Comparações', valor: (x) => fmt(x.comparacoes), classe: 'num' },
+        { titulo: 'Movimentações', valor: (x) => fmt(x.movimentacoes), classe: 'num' },
+        { titulo: 'Tempo (ms)', valor: (x) => ms(x.tempoMs), classe: 'num' },
+      ],
+      L,
+    )}<p class="nota">O tempo de uma única execução com 24 registros é dominado por ruído da máquina; compare pelas contagens. Para tempos com lotes maiores, veja <a href="#/resultados">Resultados</a>.</p></details>
+  </section>`;
 }
 
 // ------------------------------------------------------------------- Fase 2
@@ -393,6 +441,29 @@ export const acoes = {
   f1Mudou(el, ctx) {
     ctx.ui.fb[1] = { tipo: 'aviso', texto: 'Seleção alterada. Clique em “Executar ordenação” para aplicá-la.' };
     ctx.rerender();
+  },
+  f1VerCodigo(el, ctx) {
+    const f = ctx.jogo.fase1;
+    const alg = campo(ctx, 'f1alg') || (f.ultimo && f.ultimo.algoritmo);
+    const crit = campo(ctx, 'f1crit') || (f.ultimo && f.ultimo.criterio);
+    if (!ALGORITMOS[alg] || !CRITERIOS[crit]) {
+      ctx.ui.fb[1] = { tipo: 'aviso', texto: 'Escolha o critério e o algoritmo para ver o código executando.' };
+      ctx.rerender();
+      return;
+    }
+    const cmp = CRITERIOS[crit].cmp;
+    const rastreio = rastrearOrdenacao(alg, f.embaralhados, cmp);
+    // altura de cada barra = lugar do registro na ordem final do critério escolhido
+    const posto = new Map(rastreio.vetor.map((r, i) => [r.id, i]));
+    abrirExecucao(ctx, {
+      origem: 'fase1',
+      tipo: 'ordenacao',
+      titulo: `${ALGORITMOS[alg].nome} · critério ${CRITERIOS[crit].nome} · ${f.n} registros`,
+      rastreio,
+      posto,
+    });
+    ctx.rerender();
+    document.getElementById('exec-player')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   },
   f1Executar(el, ctx) {
     const r = ctx.jogo.fase1.executar(campo(ctx, 'f1alg'), campo(ctx, 'f1crit'));

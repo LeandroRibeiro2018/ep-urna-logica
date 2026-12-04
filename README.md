@@ -53,6 +53,11 @@ Escolha o **problema** (mapa, custódia ou mapa procedural por seed) e a **estra
 
 O menu **Execução automática** joga as cinco fases sozinho, numa partida própria (o progresso manual não é alterado), com **Próximo passo / Anterior / Reproduzir / Mostrar tudo**. Cada ponto em que o jogador teria mais de uma jogada vira um **🔀 ponto de decisão**: a tela lista as alternativas, o que cada uma causaria (calculado com as regras reais: jogada recusada com o motivo, ou quantas jogadas ainda faltariam) e por que uma foi escolhida. Há 22 pontos de decisão na seed 2042 (critério e algoritmo da Fase 1, cada jogada da custódia, cada movimento do mapa, as classificações e a ordem de inserção na AVL, e as escolhas de lote, custódia e trilha na Fase 5). O filtro *Mostrar só os pontos de decisão* resume a partida. Código: `src/core/automatico.js` (testes em `tests/automatico.test.js`).
 
+### Ver o código executando e gráficos comparativos
+
+- **👁 Ver o código executando** (Fase 1 e tela *Resolver*): abre um visualizador com o código do algoritmo à esquerda — a **linha em execução fica destacada** — e o estado à direita: na Fase 1, o vetor de registros em barras (comparando, trocando, pivô, trecho em trabalho, posições definitivas), contadores e pilha de chamadas; no *Resolver*, o mapa, a fila/pilha da fronteira, a AVL de visitados e o caminho até o estado em expansão. Controles: *Anterior / Próximo* (ou ← →), *Reproduzir* com velocidade ajustável e barra para saltar a qualquer passo; cada passo traz uma explicação em português e as variáveis locais (`i`, `j`, `lo`, `hi`, `pivo`...). O código mostrado é a versão instrumentada do algoritmo real: `tests/rastreio.test.js` garante as mesmas comparações, movimentações, ordem final e ordem de visita. Código: `src/core/rastreio/` e `src/ui/execucao.js`.
+- **Gráficos comparativos** (SVG próprio, sem bibliotecas — `src/ui/graficos.js`): na Fase 1, comparações e movimentações dos três algoritmos sobre o mesmo lote; no *Resolver*, BFS × DFS × DFS recursiva (expandidos, fronteira, movimentos); em *Resultados*, curvas de comparações, movimentações e tempo × n (com escala logarítmica opcional) e colunas por cenário para as buscas. Cada algoritmo/estratégia tem cor fixa, rótulos diretos, dica ao passar o mouse e a tabela com os mesmos números.
+
 ### Para a professora avaliadora
 
 Para jogar **uma fase**: abra o jogo → **Jogar** → Fase 1 (≈ 2 min). Para ver qualquer fase sem jogar as anteriores, ative **Instruções → “Liberar todas as fases (modo avaliação)”**. Passo a passo, gabarito e solução de problemas: [`docs/guia-da-professora.md`](docs/guia-da-professora.md). Roteiro da demonstração em sala: [`docs/roteiro-demonstracao.md`](docs/roteiro-demonstracao.md).
@@ -73,7 +78,7 @@ Para jogar **uma fase**: abra o jogo → **Jogar** → Fase 1 (≈ 2 min). Para 
 ## 4. Testes e métricas
 
 ```bash
-npm test             # node --test: 143 testes, 20 suítes, sem dependências
+npm test             # node --test: 186 testes, 23 suítes, sem dependências
 npm run bench        # compara ordenações e buscas no terminal
 npm run relatorio    # regera docs/relatorio-tecnico.html com métricas recalculadas
 ```
@@ -89,9 +94,10 @@ src/core/                  # regras e algoritmos, SEM DOM (testável no Node)
   ordenacao/ordenacao.js   # Bubble, Merge, Quick com contagem de comparações/movimentações
   registros.js · rng.js    # Registro, vetor, seed (mulberry32), embaralhamento, critérios
   grafo/                   # Grafo (lista de adjacência), Cenario/Estado, busca (BFS, DFS, DFS-rec)
+  rastreio/                # versões instrumentadas (passo a passo) das ordenações e da BFS/DFS
   fases/fase1..fase5.js    # regras de cada fase
   jogo.js · gerador.js · benchmark.js
-src/ui/                    # interface (views, SVG do mapa e da AVL)
+src/ui/                    # interface (views, SVG do mapa e da AVL, gráficos, visualizador de execução)
 src/dados/                 # mapas, textos, declaração de uso de IA
 tests/                     # testes por módulo + integração
 scripts/                   # servidor local, benchmark, gerador do relatório

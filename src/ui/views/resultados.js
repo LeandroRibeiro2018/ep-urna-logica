@@ -7,6 +7,9 @@ import { MAPAS } from '../../dados/mapas.js';
 import { DECLARACAO_IAG } from '../../dados/iag.js';
 import { esc, ms, tabela } from '../dom.js';
 import { svgArvore } from '../svg.js';
+import { linhas, colunasAgrupadas, SERIE } from '../graficos.js';
+import { ALGORITMOS } from '../../core/ordenacao/ordenacao.js';
+import { ESTRATEGIAS } from '../../core/grafo/busca.js';
 
 const campo = (ctx, nome, padrao) => (ctx.ui.form[nome] !== undefined ? ctx.ui.form[nome] : padrao);
 
@@ -44,7 +47,7 @@ export function render(ctx) {
       </div>
       ${
         bo
-          ? `${tabela(
+          ? `${graficosOrd(ctx, bo)}<details><summary>Ver em tabela</summary>${tabela(
               [
                 { titulo: 'n', valor: (x) => x.n, classe: 'num' },
                 { titulo: 'Algoritmo', valor: (x) => x.algoritmo },
@@ -53,7 +56,7 @@ export function render(ctx) {
                 { titulo: 'Tempo (ms, mediana)', valor: (x) => ms(x.tempoMs), classe: 'num' },
               ],
               bo.linhas,
-            )}<p class="nota">Seed ${bo.seed}; ${bo.repeticoes} repetições (mediana). ${esc(bo.ambiente)}. Comparações e movimentações são determinísticas; os tempos dependem da máquina.</p>`
+            )}</details><p class="nota">Seed ${bo.seed}; ${bo.repeticoes} repetições (mediana). ${esc(bo.ambiente)}. Comparações e movimentações são determinísticas; os tempos dependem da máquina.</p>`
           : '<p class="vazio">Clique em “Medir”. Bubble Sort cresce ~n²; Merge e Quick ~n log n.</p>'
       }
     </section>
@@ -63,7 +66,7 @@ export function render(ctx) {
       <div class="botoes"><button class="btn" data-acao="rodarBusca">▶ Comparar nos mapas (fácil, médio, difícil e procedural)</button></div>
       ${
         bb
-          ? `${tabela(
+          ? `${graficosBusca(ctx, bb)}<details><summary>Ver em tabela</summary>${tabela(
               [
                 { titulo: 'Cenário', valor: (x) => x.cenario },
                 { titulo: 'V', valor: (x) => x.vertices, classe: 'num' },
@@ -77,7 +80,7 @@ export function render(ctx) {
                 { titulo: 'Tempo (ms)', valor: (x) => ms(x.tempoMs), classe: 'num' },
               ],
               bb.linhas,
-            )}<p class="nota">${bb.repeticoes} repetições (mediana). ${esc(bb.ambiente)}. Mais pistas, portas e energia multiplicam o número de estados possíveis (|V| × 2<sup>pistas</sup> × energia); a AVL impede reexpandir os repetidos.</p>`
+            )}</details><p class="nota">${bb.repeticoes} repetições (mediana). ${esc(bb.ambiente)}. Mais pistas, portas e energia multiplicam o número de estados possíveis (|V| × 2<sup>pistas</sup> × energia); a AVL impede reexpandir os repetidos.</p>`
           : '<p class="vazio">Clique em “Comparar”.</p>'
       }
     </section>
@@ -99,7 +102,43 @@ export function render(ctx) {
     </section>`;
 }
 
+function graficosOrd(ctx, bo) {
+  const xs = [...new Set(bo.linhas.map((l) => l.n))].sort((a, b) => a - b);
+  const log = !!campo(ctx, 'benchLog', false);
+  const series = (k) =>
+    Object.values(ALGORITMOS).map((a) => ({
+      nome: a.nome,
+      serie: SERIE[a.id],
+      ys: xs.map((n) => bo.linhas.find((l) => l.n === n && l.algoritmo === a.nome)[k]),
+    }));
+  const sub = log ? 'escala logarítmica' : 'escala linear';
+  return `
+    <label class="check"><input type="checkbox" data-campo="benchLog" data-onchange="rerenderRes" ${log ? 'checked' : ''}/> Escala logarítmica no eixo vertical (mostra n² × n log n como inclinações diferentes)</label>
+    <div class="duas">
+      ${linhas({ titulo: 'Comparações × n', subtitulo: sub, xs, series: series('comparacoes'), rotuloX: 'n (registros)', log })}
+      ${linhas({ titulo: 'Movimentações × n', subtitulo: sub, xs, series: series('movimentacoes'), rotuloX: 'n (registros)', log })}
+    </div>
+    ${linhas({ titulo: 'Tempo (ms, mediana) × n', subtitulo: `${sub} · depende da máquina`, xs, series: series('tempoMs'), rotuloX: 'n (registros)', log, unidade: 'ms' })}`;
+}
+
+function graficosBusca(ctx, bb) {
+  const cats = [...new Set(bb.linhas.map((l) => l.cenario))];
+  const series = Object.values(ESTRATEGIAS).map((e) => ({ id: e.nome, nome: e.nome, serie: SERIE[e.id] }));
+  const val = (k) => (c, est) => bb.linhas.find((l) => l.cenario === c && l.estrategia === est)[k];
+  const log = !!campo(ctx, 'buscaLog', false);
+  return `
+    <label class="check"><input type="checkbox" data-campo="buscaLog" data-onchange="rerenderRes" ${log ? 'checked' : ''}/> Escala logarítmica (o mapa extenso tem ordens de grandeza a mais)</label>
+    <div class="duas">
+      ${colunasAgrupadas({ titulo: 'Estados expandidos', subtitulo: 'menos = menos trabalho', categorias: cats, series, valor: val('expandidos'), log })}
+      ${colunasAgrupadas({ titulo: 'Máx. fronteira', subtitulo: 'tamanho da fila/pilha = memória', categorias: cats, series, valor: val('maxFronteira'), log })}
+    </div>
+    ${colunasAgrupadas({ titulo: 'Movimentos na solução encontrada', subtitulo: 'a BFS dá o mínimo', categorias: cats, series, valor: val('caminho') })}`;
+}
+
 export const acoes = {
+  rerenderRes(el, ctx) {
+    ctx.rerender();
+  },
   rodarOrd(el, ctx) {
     const tamanhos = String(campo(ctx, 'benchTam', '100,500,1000,2000'))
       .split(/[,;\s]+/)

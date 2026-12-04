@@ -6,6 +6,7 @@ import * as automatico from './views/automatico.js';
 import * as instrucoes from './views/instrucoes.js';
 import * as resultados from './views/resultados.js';
 import { esc } from './dom.js';
+import * as execucao from './execucao.js';
 
 const sair = {
   render: () => `
@@ -18,7 +19,7 @@ const sair = {
 };
 
 const views = { menu, jogar, resolver, automatico, instrucoes, resultados, sair };
-const todasAcoes = Object.assign({}, ...Object.values(views).map((v) => v.acoes || {}));
+const todasAcoes = Object.assign({}, execucao.acoes, ...Object.values(views).map((v) => v.acoes || {}));
 
 const jogo = new Jogo({ seed: 2042 });
 const ui = { fase: 1, fb: {}, form: {}, resolver: null, bench: null, f4Ultima: null, auto: null };
@@ -51,6 +52,7 @@ function rerender() {
     (f) => `<span class="selo-mini ${jogo.selos.has(f.n) ? 'on' : ''}" title="${esc(f.selo)}">${jogo.selos.has(f.n) ? '🏅' : '⚪'}</span>`,
   ).join('');
   window.scrollTo(0, y);
+  execucao.rolarCodigo();
 }
 
 /** Depois de uma jogada: concede selos, avisa e redesenha. */
@@ -83,6 +85,34 @@ document.addEventListener('change', (ev) => {
   if (el.dataset && el.dataset.campo) ui.form[el.dataset.campo] = el.type === 'checkbox' ? el.checked : el.value;
   if (el.dataset && el.dataset.onchange && todasAcoes[el.dataset.onchange]) todasAcoes[el.dataset.onchange](el, ctx, ev);
 });
+
+// Dica flutuante dos gráficos e do vetor (elementos com data-tip), por mouse ou foco.
+const dica = document.createElement('div');
+dica.className = 'dica';
+dica.setAttribute('role', 'tooltip');
+document.body.appendChild(dica);
+function mostrarDica(alvo, x, y) {
+  dica.textContent = alvo.dataset.tip;
+  dica.classList.add('on');
+  const w = dica.offsetWidth;
+  const h = dica.offsetHeight;
+  dica.style.left = `${Math.max(6, Math.min(window.innerWidth - w - 6, x + 14))}px`;
+  dica.style.top = `${Math.max(6, y - h - 12)}px`;
+}
+document.addEventListener('mousemove', (ev) => {
+  const alvo = ev.target.closest && ev.target.closest('[data-tip]');
+  if (alvo) mostrarDica(alvo, ev.clientX, ev.clientY);
+  else dica.classList.remove('on');
+});
+document.addEventListener('focusin', (ev) => {
+  const alvo = ev.target.closest && ev.target.closest('[data-tip]');
+  if (!alvo) return dica.classList.remove('on');
+  const r = alvo.getBoundingClientRect();
+  mostrarDica(alvo, r.left + r.width / 2, r.top);
+});
+document.addEventListener('scroll', () => dica.classList.remove('on'), { passive: true });
+
+execucao.instalarEventos(ctx);
 
 window.addEventListener('hashchange', () => {
   window.scrollTo(0, 0);
