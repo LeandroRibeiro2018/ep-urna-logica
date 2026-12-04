@@ -7,6 +7,7 @@ import * as instrucoes from './views/instrucoes.js';
 import * as resultados from './views/resultados.js';
 import { esc } from './dom.js';
 import * as execucao from './execucao.js';
+import * as corrida from './corrida.js';
 
 const sair = {
   render: () => `
@@ -19,7 +20,7 @@ const sair = {
 };
 
 const views = { menu, jogar, resolver, automatico, instrucoes, resultados, sair };
-const todasAcoes = Object.assign({}, execucao.acoes, ...Object.values(views).map((v) => v.acoes || {}));
+const todasAcoes = Object.assign({}, execucao.acoes, corrida.acoes, ...Object.values(views).map((v) => v.acoes || {}));
 
 const jogo = new Jogo({ seed: 2042 });
 const ui = { fase: 1, fb: {}, form: {}, resolver: null, bench: null, f4Ultima: null, auto: null };
@@ -113,6 +114,7 @@ document.addEventListener('focusin', (ev) => {
 document.addEventListener('scroll', () => dica.classList.remove('on'), { passive: true });
 
 execucao.instalarEventos(ctx);
+corrida.instalarEventosCorrida(ctx);
 
 window.addEventListener('hashchange', () => {
   window.scrollTo(0, 0);

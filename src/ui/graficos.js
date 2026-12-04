@@ -53,14 +53,15 @@ function legenda(series) {
  * Barras horizontais: uma barra por item (um único eixo / uma medida).
  * itens: [{ rotulo, valor, serie, destaque? }]
  */
-export function barrasH({ titulo, subtitulo = '', itens, unidade = '', largura: L = 520 }) {
+export function barrasH({ titulo, subtitulo = '', itens, unidade = '', largura: L = 520, escalaMax = null }) {
   const rotW = L < 420 ? 96 : 118;
   const valW = L < 420 ? 52 : 78;
   const linha = 30;
   const esp = 18;
   const top = 6;
   const H = top + itens.length * linha + 4;
-  const max = Math.max(...itens.map((i) => i.valor), 0);
+  // escalaMax fixa o eixo (ex.: animação em que as barras crescem até o valor final)
+  const max = escalaMax ?? Math.max(...itens.map((i) => i.valor), 0);
   const largura = L - rotW - valW;
   const linhas = itens
     .map((it, k) => {
@@ -69,7 +70,7 @@ export function barrasH({ titulo, subtitulo = '', itens, unidade = '', largura: 
       const dica = `${it.rotulo}: ${fmt(it.valor)}${unidade ? ' ' + unidade : ''}`;
       return `<g class="marca ${it.destaque ? 'destaque' : ''}" data-tip="${esc(dica)}" tabindex="0" aria-label="${esc(dica)}">
         <rect class="alvo" x="0" y="${y}" width="${L}" height="${linha}"/>
-        <text class="graf-rot" x="${rotW - 8}" y="${y + linha / 2 + 4}" text-anchor="end">${esc(it.rotulo)}${it.destaque ? ' ◀' : ''}</text>
+        <text class="graf-rot" x="${rotW - 8}" y="${y + linha / 2 + 4}" text-anchor="end">${esc(it.rotulo)}${it.destaque ? ' ◀' : ''}${it.marca ? ' ' + esc(it.marca) : ''}</text>
         <path class="serie-${it.serie}" d="${barra(rotW, y + (linha - esp) / 2, w, esp, 'h')}"/>
         <text class="graf-val" x="${rotW + w + 6}" y="${y + linha / 2 + 4}">${esc(curto(it.valor))}</text>
       </g>`;
